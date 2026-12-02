@@ -2,7 +2,7 @@
 ## Title: Old Gods Guild Audit
 ## Notes: In-game guild standards checklist and officer actions.
 ## Author: Old Gods
-## Version: 1.2.1.075
+## Version: 1.2.1.076
 ## SavedVariables: OldGodsGuildAuditDB
 
 OldGodsUI.lua

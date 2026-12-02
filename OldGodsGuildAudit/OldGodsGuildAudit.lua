@@ -723,7 +723,9 @@ local function scanRecruitment()
     local passed = nil
     local capturedRemaining, capturedDays, capturedDelisted
     local timingSource="C_ClubFinder.GetClubRecruitmentSettings"
-    local summary = "Open Recruitment through Blizzard's Guild window and confirm at least 26 days remain"
+    local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
+    local canOpenRecruitment = clubId and type(ToggleCommunitiesFrame) == "function"
+    local summary = canOpenRecruitment and "Open Guild to review and save the recruitment listing" or "Guild Recruitment is unavailable"
     local function copyRecruitmentDebug()
         local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
         local settings
@@ -788,11 +790,18 @@ local function scanRecruitment()
         if ok and isPublicValue(delisted) and type(delisted)=="boolean" then capturedDelisted=delisted end
         if capturedDelisted then passed=false;summary="Recruitment posting has been delisted" end
     end
-    Audit:RecordAuditEvidence("recruitment", {source=timingSource, postingStatusSource="C_ClubFinder.HasPostingBeenDelisted", delisted=capturedDelisted, known=capturedRemaining~=nil or capturedDays~=nil or capturedDelisted==true, daysRemaining=capturedDays, secondsRemaining=capturedRemaining, expiresAt=capturedRemaining and (GetServerTime()+capturedRemaining) or nil})
-    addResult("recruitment", "Recruitment message remains active", passed, summary, items,
-        {
-            { label = "Copy Recruitment Debug", callback = copyRecruitmentDebug, width = 180, debugOnly = true },
-        })
+    local confirmedAt = clubId and Audit.recruitmentConfirmation and Audit.recruitmentConfirmation[clubId]
+    if confirmedAt then
+        passed = true
+        summary = "Recruitment listing saved through Guild Recruitment"
+    end
+    Audit:RecordAuditEvidence("recruitment", {source=timingSource, postingStatusSource="C_ClubFinder.HasPostingBeenDelisted", delisted=capturedDelisted, known=capturedRemaining~=nil or capturedDays~=nil or capturedDelisted==true, daysRemaining=capturedDays, secondsRemaining=capturedRemaining, expiresAt=capturedRemaining and (GetServerTime()+capturedRemaining) or nil, confirmedAt=confirmedAt})
+    local actions = {}
+    if passed ~= true and canOpenRecruitment then
+        actions[#actions + 1] = { label = "Open Guild", recruitmentClubId = clubId }
+    end
+    actions[#actions + 1] = { label = "Copy Recruitment Debug", callback = copyRecruitmentDebug, width = 180, debugOnly = true }
+    addResult("recruitment", "Recruitment message remains active", passed, summary, items, actions, nil, false)
 end
 
 local function scanApplications()
@@ -978,6 +987,59 @@ local function createButton(parent, label, callback, width, name, secure)
     return button
 end
 if OldGodsUI then OldGodsUI.Button = createButton end
+
+local function configureRecruitmentCheck(button, clubId)
+    local function getAction()
+        local communities = CommunitiesFrame
+        if not communities or not communities:IsVisible() then return "Open Guild" end
+
+        local dialog = communities.RecruitmentDialog
+        if dialog and dialog:IsVisible() then return "Accept", dialog.Accept, dialog end
+
+        local controls = communities.CommunitiesControlFrame
+        return "Open Recruitment", controls and controls.GuildRecruitmentButton
+    end
+
+    button:SetScript("OnClick", function(self)
+        if clubId ~= C_Club.GetGuildClubId() then return end
+        local label, target, dialog = getAction()
+        if label == "Open Guild" then
+            ToggleCommunitiesFrame()
+            return
+        end
+        if not target or not target:IsVisible() or not target:IsEnabled() or CommunitiesFrame:GetSelectedClubId() ~= clubId then
+            print("Old Gods Audit: Select your guild and make sure its recruitment button is available.")
+            return
+        end
+        if dialog then
+            local listing = dialog.ShouldListClub and dialog.ShouldListClub.Button
+            if listing and not listing:GetChecked() then
+                print("Old Gods Audit: Enable the guild listing before clicking Accept.")
+                return
+            end
+            self:RegisterEvent("CLUB_FINDER_POST_UPDATED")
+        end
+        target:Click("LeftButton")
+    end)
+
+    button:SetScript("OnUpdate", function(self)
+        local label = getAction()
+        if self:GetText() ~= label then self:SetText(label) end
+        if label == "Open Guild" then self:UnregisterEvent("CLUB_FINDER_POST_UPDATED") end
+    end)
+    button:SetScript("OnHide", function(self)
+        self:UnregisterEvent("CLUB_FINDER_POST_UPDATED")
+    end)
+    button:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("CLUB_FINDER_POST_UPDATED")
+        if clubId ~= C_Club.GetGuildClubId() then return end
+        Audit.recruitmentConfirmation = Audit.recruitmentConfirmation or {}
+        Audit.recruitmentConfirmation[clubId] = GetServerTime()
+        Audit:Refresh()
+    end)
+    local label = getAction()
+    button:SetText(label)
+end
 
 local PURGE_ANNOUNCEMENT_MACRO = "OGGA_Announce"
 local PURGE_ANNOUNCEMENT_BINDING = "CTRL-SHIFT-A"
@@ -1501,6 +1563,9 @@ function Audit:Render()
                         button = createPurgeAnnouncementButton(content, action.width or 155)
                     else
                         button = createButton(content, action.label, action.callback, action.width or 125)
+                        if action.recruitmentClubId then
+                            configureRecruitmentCheck(button, action.recruitmentClubId)
+                        end
                     end
                     button:SetPoint("TOPRIGHT", -14 - (column * 175), -10 - (actionRow * 30))
                     actionRows = math.max(actionRows, actionRow + 1)
