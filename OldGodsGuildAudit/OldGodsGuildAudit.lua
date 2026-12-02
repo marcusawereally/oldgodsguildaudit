@@ -518,6 +518,29 @@ StaticPopupDialogs.OLD_GODS_AUDIT_COPY = {
     EditBoxOnEscapePressed = function(editBox) editBox:GetParent():Hide() end,
 }
 
+StaticPopupDialogs.OLD_GODS_AUDIT_MANUAL_INVITE = {
+    text = "Copy with Ctrl+C (Command+C on Mac), then paste into WoW chat and press Enter.",
+    button1 = CLOSE,
+    OnShow = function(self, data)
+        local candidate = data.candidate
+        local details = string.format("%s - Level %d %s - %s", candidate.fullName,
+            candidate.level or 0, candidate.classStr or "", candidate.area or "")
+        local review = data.review and "\nReview this candidate before sending." or ""
+        self.body:SetText(details .. review .. "\n\n" .. self.body:GetText())
+        self.EditBox:SetText(data.command)
+        self.EditBox:SetFocus()
+        self.EditBox:HighlightText()
+    end,
+}
+
+OldGodsRecruiting.showManualInvite = function(data)
+    Audit:ShowThemedDialog("OLD_GODS_AUDIT_MANUAL_INVITE", nil, data)
+end
+OldGodsRecruiting.closeManualInvite = function()
+    local window = Audit.dialogs and Audit.dialogs.OLD_GODS_AUDIT_MANUAL_INVITE
+    if window then window:Hide() end
+end
+
 -- External Discord URLs cannot be launched by addon code; provide a focused copy field.
 StaticPopupDialogs.OLD_GODS_AUDIT_DISCORD_CHANNEL = {
     text = "%s\nCopy the URL into your browser, review the channel, then mark it checked.\nUse Ctrl+C (Command+C on Mac).",
@@ -1047,7 +1070,7 @@ end
 
 if OldGodsChapterSettings then
     OldGodsChapterSettings.OnChanged = function()
-        OldGodsRecruiting:Cancel("Chapter rules changed. Prepare the invite batch again.")
+        OldGodsRecruiting:Cancel("Chapter rules changed. Review the next invite command.")
         if Audit.UpdateRecruitingPopulation then Audit:UpdateRecruitingPopulation() end
         if InCombatLockdown() then Audit.chapterRulesChangedInCombat = true; return end
         clearGuildRemoveBinding()
@@ -1855,7 +1878,7 @@ function Audit:NextRecruitingCandidate()
     end
 end
 
-OldGodsFeedback.OnChanged = function() OldGodsRecruiting:Cancel("Recruiting rules changed. Prepare the invite batch again."); Audit:RenderRecruitingCandidates() end
+OldGodsFeedback.OnChanged = function() OldGodsRecruiting:Cancel("Recruiting rules changed. Review the next invite command."); Audit:RenderRecruitingCandidates() end
 
 function Audit:RecordRecruitingIssue(kind, name, reason)
     local guildName, _, _, realm = GetGuildInfo("player")
@@ -1944,7 +1967,8 @@ function Audit:ToggleCompactRecruiting()
         frame.search = createButton(frame,"Search",function() end,152,"OldGodsCompactSearch")
         frame.search:SetSize(152,26); frame.search:SetPoint("TOPLEFT",12,-89)
         frame.search:SetScript("OnClick",function() if frame:IsShown() and not InCombatLockdown() then Audit:ContinueWhoScan() end end)
-        frame.invite = createButton(frame,"Prepare Invite",function() OldGodsRecruiting:Clicked() end,152,"OldGodsCompactInvite",true)
+        local manualInvite = OldGodsRecruiting:UsesManualInvites()
+        frame.invite = createButton(frame,manualInvite and "Copy Invite" or "Prepare Invite",function() OldGodsRecruiting:Clicked() end,152,"OldGodsCompactInvite",not manualInvite)
         frame.invite:SetSize(152,26); frame.invite:SetPoint("LEFT",frame.search,"RIGHT",10,0)
         frame.keys = frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         frame.keys:SetPoint("TOPLEFT",12,-120); frame.keys:SetText("Ctrl+Shift+S: search     Ctrl+Shift+I: invite batch")
@@ -3770,7 +3794,8 @@ function Audit:BuildRecruitingPage(page)
     page.candidateScroll=CreateFrame("ScrollFrame",nil,page,"UIPanelScrollFrameTemplate"); page.candidateScroll:SetPoint("TOPLEFT",24,-130); page.candidateScroll:SetPoint("BOTTOMRIGHT",-42,80)
     page.candidateContent=CreateFrame("Frame",nil,page.candidateScroll); page.candidateContent:SetSize(810,1); page.candidateScroll:SetScrollChild(page.candidateContent)
     local search=createButton(page,"Search",function() Audit:ContinueWhoScan() end,180); page.allZonesButton=search; search.oldGodsHelpKey="Recruiting search"; search:SetPoint("BOTTOM",page,"BOTTOM",-128,20)
-    local invite=createButton(page,"Prepare Invite",function() OldGodsRecruiting:Clicked() end,130,nil,true); page.inviteButton=invite; invite:SetPoint("LEFT",search,"RIGHT",8,0)
+    local manualInvite = OldGodsRecruiting:UsesManualInvites()
+    local invite=createButton(page,manualInvite and "Copy Invite" or "Prepare Invite",function() OldGodsRecruiting:Clicked() end,130,nil,not manualInvite); page.inviteButton=invite; invite:SetPoint("LEFT",search,"RIGHT",8,0)
     local clear=createButton(page,"Clear List",function() OldGodsRecruiting:Cancel(); wipe(recruitingCandidates); page.candidatePage=1; Audit:RenderRecruitingCandidates() end,110); clear:SetPoint("LEFT",invite,"RIGHT",8,0)
     local copyLog=createButton(page,"Copy Last Scan Log",function()
         local saved=OldGodsGuildAuditDB.recruitingLogs and OldGodsGuildAuditDB.recruitingLogs[1]
@@ -4413,11 +4438,11 @@ Audit:SetScript("OnEvent", function(self, event, arg1, ...)
         self:ScheduleRosterCapture()
         C_Timer.After(0.75, function() self:UpdatePendingGuildActions() end)
     elseif event == "PLAYER_GUILD_UPDATE" then
-        OldGodsRecruiting:Cancel("Guild changed. Prepare the invite batch again.")
+        OldGodsRecruiting:Cancel("Guild changed. Review the next invite command.")
         self:UpdateDebugVisibility()
         if OldGodsRosterTools and OldGodsRosterTools.guildKey then OldGodsRosterTools:SyncGuild() end
     elseif event == "PLAYER_REGEN_DISABLED" then
-        OldGodsRecruiting:Cancel("Recruiting paused for combat. Prepare the batch again afterwards.")
+        OldGodsRecruiting:Cancel("Recruiting paused for combat. Copy the next invite command afterwards.")
         self:RenderCompactRecruiting()
     elseif event == "PLAYER_REGEN_ENABLED" then
         OldGodsRecruiting:Refresh()

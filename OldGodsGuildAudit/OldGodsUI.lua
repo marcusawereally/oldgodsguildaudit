@@ -6,6 +6,7 @@ OldGodsUI = { help = {
     ["Continue Search"] = "Send the next /who search after the countdown. Each search needs a click.",
     ["Invite Next"] = "Invite one eligible player. One click sends one invitation. Banned players, quiet zones and players invited within the last seven days are excluded.",
     ["Invite"] = "Run the prepared guild-invite macro batch with this click. The next batch is built afterwards. Server delivery and acceptance are not confirmed; check WoW's errors. Bans, quiet zones, history and review checks still apply.",
+    ["Copy Invite"] = "Show the next eligible recruit's invite command. Copy it, paste into WoW chat, and press Enter. This advances the current list but does not send an invite or record invitation history.",
     ["Prepare Invite"] = "Build a macro with as many complete guild-invite commands as fit within 255 bytes. This click does not invite anyone. The button changes to Invite for the next click.",
     ["Recruiting search"] = "Search all zones. While searches remain, click Continue Search after each cooldown. Hover the green or red circle for live progress and next-invite details.",
     ["Clear List"] = "Clear the candidates currently displayed. Your invitation history and ban list are kept.",

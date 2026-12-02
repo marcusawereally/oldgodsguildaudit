@@ -1,8 +1,8 @@
-## Interface: 120100
+## Interface: 120107
 ## Title: Old Gods Guild Audit
 ## Notes: In-game guild standards checklist and officer actions.
 ## Author: Old Gods
-## Version: 1.2.1.074
+## Version: 1.2.1.075
 ## SavedVariables: OldGodsGuildAuditDB
 
 OldGodsUI.lua

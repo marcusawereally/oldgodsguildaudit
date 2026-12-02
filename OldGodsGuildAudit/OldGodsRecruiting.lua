@@ -11,6 +11,9 @@ local function macroBody(index)
 end
 local function locked() return InCombatLockdown and InCombatLockdown() end
 local function permitted() return not locked() and CanGuildInvite and CanGuildInvite() end
+function R:UsesManualInvites()
+    return OldGodsGameProfile == nil or OldGodsGameProfile == 'retail' or OldGodsGameProfile == 'forever'
+end
 function R:Owns(index)
     local body=macroBody(index)
     return type(body)=='string' and body:sub(-#SUFFIX)==SUFFIX
@@ -35,13 +38,17 @@ function R:Bind(index)
     for button in pairs(self.buttons) do
         button:SetAttribute('macro',index)
         button.oldGodsHelpKey=index and 'Invite' or 'Prepare Invite'
-        button:SetText(button.oldGodsHelpKey)
+        if not button.oldGodsIconOnly then button:SetText(button.oldGodsHelpKey) end
     end
 end
 function R:Cancel(message)
     self.generation=self.generation+1
     self.batch,self.waiting,self.body=nil,nil,nil
     self.approved={}; self.message=message
+    if self:UsesManualInvites() then
+        if self.closeManualInvite then self.closeManualInvite() end
+        return
+    end
     if locked() then self.clearPending=true; return end
     self.clearPending=nil; self:Bind(nil)
     local index=GetMacroIndexByName and GetMacroIndexByName(self.macroName or NAME)
@@ -76,6 +83,10 @@ function R:Build(includeReview)
     return body..SUFFIX,batch
 end
 function R:Refresh(prepare)
+    if self:UsesManualInvites() then
+        self.message = 'Copy Invite shows one command. Paste it into chat and press Enter; copying does not confirm an invitation.'
+        return
+    end
     self.error=nil
     if locked() then return end
     if self.clearPending then self:Cancel() end
@@ -126,14 +137,41 @@ function R:Valid()
 end
 function R:Attach(button)
     self.buttons[button]=true
+    if self:UsesManualInvites() then
+        button.oldGodsHelpKey='Copy Invite'
+        if not button.oldGodsIconOnly then button:SetText('Copy Invite') end
+        return
+    end
     button:RegisterForClicks('AnyUp')
-    button:SetAttribute('type','macro');button:SetAttribute('useOnKeyDown',false);button:SetText('Prepare Invite')
+    button:SetAttribute('type','macro');button:SetAttribute('useOnKeyDown',false)
+    if not button.oldGodsIconOnly then button:SetText('Prepare Invite') end
     button:HookScript('PreClick',function()
         if not locked() and not R:Valid() then R:Cancel('The batch changed. Click Prepare Invite to build the current candidates.') end
     end)
 end
 function R:Clicked()
     if not permitted() or self.waiting then return end
+    if self:UsesManualInvites() then
+        local context = self:Context()
+        if not context then return end
+        local candidates = self.getCandidates()
+        for index, candidate in ipairs(candidates) do
+            local name = self:CommandName(candidate)
+            if name and OldGodsGameProfile ~= 'forever' then name = candidate.fullName end
+            local state = OldGodsFeedback.Eligibility(candidate)
+            if name and (state == "Eligible" or state == "Review") then
+                self.showManualInvite({
+                    command = (OldGodsGameProfile == 'forever' and '/invite ' or '/ginvite ') .. name, candidate = candidate,
+                    review = state == "Review",
+                })
+                table.remove(candidates, index)
+                if self.changed then self.changed() end
+                return
+            end
+        end
+        print("Old Gods Audit: No candidates available for a guild invite.")
+        return
+    end
     if self.batch then
         -- The footer must have run before PostClick. Do not silently repeat a
         -- partially executed macro when the client rejected its completion hook.
@@ -152,6 +190,7 @@ function R:Clicked()
     if self.changed then self.changed() end
 end
 function R:Sent()
+    if self:UsesManualInvites() then return end
     if locked() or not self.batch or self.waiting or not GetRunningMacro or GetRunningMacro()~=self.index or self:Context()~=self.context then return end
     if not self:Owns(self.index) or macroBody(self.index)~=self.body then return end
     local batch=self.batch
